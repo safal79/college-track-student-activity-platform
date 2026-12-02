@@ -1,4 +1,10 @@
-import { useMemo, useState, useEffect, useCallback } from "react";
+import {
+  useMemo,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
+import { useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Users,
@@ -25,7 +31,6 @@ import {
   Save,
   UserRound,
 } from "lucide-react";
-
 import api from "../../services/api";
 
 const navigation = [
@@ -35,152 +40,24 @@ const navigation = [
   { name: "Certificates", icon: Award },
 ];
 
-const EMPTY_STATISTICS = {
-  totalStudents: 0,
-  totalFaculty: 0,
-  totalActivities: 0,
-  pendingActivities: 0,
-  approvedActivities: 0,
-  rejectedActivities: 0,
-  totalCertificates: 0,
-  pendingCertificates: 0,
-  verifiedCertificates: 0,
-  rejectedCertificates: 0,
-};
+const getId = (item) => item?._id || item?.id;
 
-const EMPTY_STUDENT_FORM = {
-  name: "",
-  phone: "",
-  department: "",
-  course: "",
-  semester: "",
-  college: "",
-  enrollmentYear: "",
-  address: "",
-};
+const getStudentName = (item) =>
+  item?.student?.name ||
+  item?.studentName ||
+  item?.name ||
+  "Unknown student";
 
-function getStudentDetails(student) {
-  return student && typeof student === "object" ? student : {};
-}
+const getActivityCategory = (item) =>
+  item?.category || item?.activityCategory || "Uncategorized";
 
-function formatDate(value) {
-  if (!value) return "";
+const getActivityStatus = (item) =>
+  item?.reviewStatus || item?.status || "Pending";
 
-  const date = new Date(value);
+const getCertificateStatus = (item) =>
+  item?.status || item?.verificationStatus || "Pending";
 
-  if (Number.isNaN(date.getTime())) {
-    return String(value).slice(0, 10);
-  }
-
-  return date.toISOString().slice(0, 10);
-}
-
-function normalizeActivity(activity, index = 0) {
-  const student = getStudentDetails(activity.student);
-
-  const validReviewStatuses = ["Pending", "Approved", "Rejected"];
-
-  const reviewStatus = validReviewStatuses.includes(
-    activity.reviewStatus
-  )
-    ? activity.reviewStatus
-    : "Pending";
-
-  const validLifecycleStatuses = [
-    "Upcoming",
-    "In Progress",
-    "Completed",
-  ];
-
-  const status = validLifecycleStatuses.includes(activity.status)
-    ? activity.status
-    : "Completed";
-
-  return {
-    ...activity,
-    id: String(activity._id || activity.id || `activity-${index}`),
-    student: student.name || activity.studentName || "Unknown student",
-    rollNo: student.studentId || activity.rollNo || "Not provided",
-    email: student.email || "",
-    department: student.department || "",
-    semester: student.semester ?? "",
-    title: activity.title || "Untitled activity",
-    category: activity.category || "Other",
-    date: formatDate(activity.date),
-    organizer: activity.organizer || "",
-    description: activity.description || "",
-    status,
-    reviewStatus,
-    points: Number(activity.points || 0),
-  };
-}
-
-function normalizeStudent(student, index = 0) {
-  return {
-    ...student,
-    id: String(student._id || student.id || `student-${index}`),
-    name: student.name || "Unnamed student",
-    rollNo: student.studentId || "Not provided",
-    department: student.department || "Not provided",
-    year: student.semester
-      ? `Semester ${student.semester}`
-      : "Not provided",
-    email: student.email || "",
-    status: student.status || "Active",
-  };
-}
-
-function normalizeCertificate(certificate, index = 0) {
-  const student = getStudentDetails(certificate.student);
-
-  const validStatuses = ["Pending", "Verified", "Rejected"];
-
-  return {
-    ...certificate,
-    id: String(
-      certificate._id || certificate.id || `certificate-${index}`
-    ),
-    student: student.name || certificate.studentName || "Unknown student",
-    rollNo: student.studentId || "Not provided",
-    email: student.email || "",
-    department: student.department || "",
-    title: certificate.title || "Untitled certificate",
-    issuer:
-      certificate.issuingOrganization ||
-      certificate.issuer ||
-      "Not provided",
-    issueDate: formatDate(certificate.issueDate),
-    date: formatDate(certificate.issueDate),
-    description: certificate.description || "",
-    certificateUrl: certificate.certificateUrl || "",
-    verificationUrl: certificate.certificateUrl || "",
-    status: validStatuses.includes(certificate.status)
-      ? certificate.status
-      : "Pending",
-  };
-}
-
-function getErrorMessage(error, fallback) {
-  if (error.response?.status === 401) {
-    return "Your session has expired or you are not logged in. Please log in again.";
-  }
-
-  if (error.response?.status === 403) {
-    return "Access denied. Please log in using an administrator account.";
-  }
-
-  if (error.response?.data?.message) {
-    return error.response.data.message;
-  }
-
-  if (!error.response) {
-    return "Cannot connect to the backend. Check that the backend server is running on port 5000.";
-  }
-
-  return fallback;
-}
-
-function StatCard({ title, value, subtitle, icon: Icon, color }) {
+function StatCard({ title, value, subtitle, icon: Icon, color = "blue" }) {
   const colorClasses = {
     blue: "bg-blue-50 text-blue-600",
     violet: "bg-violet-50 text-violet-600",
@@ -189,59 +66,46 @@ function StatCard({ title, value, subtitle, icon: Icon, color }) {
   };
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:-translate-y-1 hover:shadow-md">
-      <div className="flex items-start justify-between gap-3">
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-start justify-between">
         <div>
           <p className="text-sm font-medium text-slate-500">{title}</p>
-          <h3 className="mt-3 text-3xl font-bold tracking-tight text-slate-900">
-            {value}
-          </h3>
+          <p className="mt-3 text-3xl font-bold text-slate-900">{value}</p>
           <p className="mt-2 text-xs text-slate-500">{subtitle}</p>
         </div>
-
-        <div
-          className={`rounded-xl p-3 ${
-            colorClasses[color] || colorClasses.blue
-          }`}
-        >
-          <Icon size={23} />
+        <div className={`rounded-xl p-3 ${colorClasses[color] || colorClasses.blue}`}>
+          <Icon size={22} />
         </div>
       </div>
     </div>
-  );
-}
-
-function StatusBadge({ status }) {
-  const styles = {
-    Pending: "bg-amber-50 text-amber-700 ring-amber-200",
-    Approved: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    Rejected: "bg-red-50 text-red-700 ring-red-200",
-    Verified: "bg-blue-50 text-blue-700 ring-blue-200",
-    Active: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    Completed: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-    Upcoming: "bg-blue-50 text-blue-700 ring-blue-200",
-    "In Progress": "bg-violet-50 text-violet-700 ring-violet-200",
-  };
-
-  return (
-    <span
-      className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset ${
-        styles[status] || "bg-slate-100 text-slate-600 ring-slate-200"
-      }`}
-    >
-      {status || "Pending"}
-    </span>
   );
 }
 
 function EmptyState({ message }) {
   return (
-    <div className="px-5 py-12 text-center">
+    <div className="py-10 text-center">
       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
-        <ClipboardList size={23} />
+        <ClipboardList size={22} />
       </div>
-      <p className="mt-3 text-sm font-medium text-slate-600">{message}</p>
+      <p className="mt-3 text-sm text-slate-500">{message}</p>
     </div>
+  );
+}
+
+function StatusBadge({ status }) {
+  const normalized = String(status || "Pending").toLowerCase();
+
+  const styles =
+    normalized === "approved" || normalized === "verified"
+      ? "bg-emerald-50 text-emerald-700"
+      : normalized === "rejected"
+        ? "bg-red-50 text-red-700"
+        : "bg-amber-50 text-amber-700";
+
+  return (
+    <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${styles}`}>
+      {status || "Pending"}
+    </span>
   );
 }
 
@@ -256,125 +120,94 @@ function StudentFormField({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-sm font-medium text-slate-700">
-        {label}
-      </span>
+      <span className="mb-1.5 block text-sm font-medium">{label}</span>
       <input
         name={name}
         type={type}
-        value={value}
+        value={value ?? ""}
         onChange={onChange}
         required={required}
         placeholder={placeholder}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
       />
     </label>
   );
 }
 
 export default function AdminDashboard() {
+  const navigate = useNavigate();
+
   const [activePage, setActivePage] = useState("Overview");
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const [activityFilter, setActivityFilter] = useState("All");
-  const [certificateFilter, setCertificateFilter] = useState("All");
-  const [selectedItem, setSelectedItem] = useState(null);
-  const [notice, setNotice] = useState("");
-
-  const [activities, setActivities] = useState([]);
-  const [students, setStudents] = useState([]);
-  const [certificates, setCertificates] = useState([]);
-
-  const [statistics, setStatistics] = useState(EMPTY_STATISTICS);
-
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [search, setSearch] = useState("");
+
+  const [students, setStudents] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const [certificates, setCertificates] = useState([]);
+
+  const [activityFilter, setActivityFilter] = useState("All");
+  const [activityCategoryFilter, setActivityCategoryFilter] = useState("All");
+  const [certificateFilter, setCertificateFilter] = useState("All");
+
+  const [selectedItem, setSelectedItem] = useState(null);
+  const [editingStudent, setEditingStudent] = useState(null);
+  const [studentForm, setStudentForm] = useState({});
+  const [studentFormError, setStudentFormError] = useState("");
   const [actionLoading, setActionLoading] = useState("");
 
-  const [editingStudent, setEditingStudent] = useState(null);
-  const [studentForm, setStudentForm] = useState(EMPTY_STUDENT_FORM);
-  const [studentFormError, setStudentFormError] = useState("");
+  const changePage = (page) => {
+    setActivePage(page);
+    setSidebarOpen(false);
+    setSearch("");
 
-  const showNotice = useCallback((message) => {
-    setNotice(message);
-  }, []);
+    if (page !== "Activities") {
+      setActivityCategoryFilter("All");
+      setActivityFilter("All");
+    }
 
-  useEffect(() => {
-    if (!notice) return undefined;
-
-    const timer = window.setTimeout(() => setNotice(""), 3500);
-    return () => window.clearTimeout(timer);
-  }, [notice]);
+    if (page !== "Certificates") {
+      setCertificateFilter("All");
+    }
+  };
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setLoadError("");
 
     try {
-      const [
-        dashboardResponse,
-        activitiesResponse,
-        studentsResponse,
-        certificatesResponse,
-      ] = await Promise.all([
-        api.get("/admin/dashboard"),
-        api.get("/admin/activities"),
-        api.get("/students"),
-        api.get("/admin/certificates"),
-      ]);
+      const [studentsResponse, activitiesResponse, certificatesResponse] =
+        await Promise.all([
+          api.get("/students"),
+          api.get("/activities"),
+          api.get("/certificates"),
+        ]);
 
-      const dashboardData = dashboardResponse.data || {};
-      const activitiesData = activitiesResponse.data || {};
-      const studentsData = studentsResponse.data || {};
-      const certificatesData = certificatesResponse.data || {};
+      const studentsData =
+        studentsResponse.data?.students ??
+        studentsResponse.data ??
+        [];
 
-      if (dashboardData.success === false) {
-        throw new Error(
-          dashboardData.message || "Unable to load dashboard statistics."
-        );
-      }
+      const activitiesData =
+        activitiesResponse.data?.activities ??
+        activitiesResponse.data ??
+        [];
 
-      if (activitiesData.success === false) {
-        throw new Error(
-          activitiesData.message || "Unable to load activities."
-        );
-      }
+      const certificatesData =
+        certificatesResponse.data?.certificates ??
+        certificatesResponse.data ??
+        [];
 
-      if (studentsData.success === false) {
-        throw new Error(
-          studentsData.message || "Unable to load students."
-        );
-      }
-
-      if (certificatesData.success === false) {
-        throw new Error(
-          certificatesData.message || "Unable to load certificates."
-        );
-      }
-
-      setStatistics({
-        ...EMPTY_STATISTICS,
-        ...(dashboardData.statistics || {}),
-      });
-
-      setActivities(
-        (activitiesData.activities || []).map(normalizeActivity)
-      );
-
-      setStudents(
-        (studentsData.students || []).map(normalizeStudent)
-      );
-
-      setCertificates(
-        (certificatesData.certificates || []).map(normalizeCertificate)
-      );
+      setStudents(Array.isArray(studentsData) ? studentsData : []);
+      setActivities(Array.isArray(activitiesData) ? activitiesData : []);
+      setCertificates(Array.isArray(certificatesData) ? certificatesData : []);
     } catch (error) {
-      console.error("Admin dashboard loading error:", error);
-
       setLoadError(
-        error.message && !error.response
-          ? error.message
-          : getErrorMessage(error, "Unable to load dashboard data.")
+        error?.response?.data?.message ||
+          error?.message ||
+          "Could not load dashboard data."
       );
     } finally {
       setLoading(false);
@@ -385,967 +218,339 @@ export default function AdminDashboard() {
     loadDashboard();
   }, [loadDashboard]);
 
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = setTimeout(() => setNotice(""), 4000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const activityCategories = useMemo(() => {
+    return [
+      ...new Set(
+        activities
+          .map(getActivityCategory)
+          .filter(Boolean)
+      ),
+    ].sort((a, b) => a.localeCompare(b));
+  }, [activities]);
+
   const pendingActivities = useMemo(
-    () => activities.filter((item) => item.reviewStatus === "Pending"),
+    () => activities.filter((item) => getActivityStatus(item) === "Pending"),
     [activities]
   );
 
   const pendingCertificates = useMemo(
-    () => certificates.filter((item) => item.status === "Pending"),
+    () =>
+      certificates.filter(
+        (item) => getCertificateStatus(item) === "Pending"
+      ),
     [certificates]
   );
 
-  const filteredStudents = useMemo(() => {
-    const query = search.toLowerCase().trim();
+  const statistics = useMemo(
+    () => ({
+      totalStudents: students.length,
+      totalActivities: activities.length,
+      totalCertificates: certificates.length,
+      pendingActivities: pendingActivities.length,
+      pendingCertificates: pendingCertificates.length,
+      approvedActivities: activities.filter(
+        (item) => getActivityStatus(item) === "Approved"
+      ).length,
+    }),
+    [students, activities, certificates, pendingActivities, pendingCertificates]
+  );
 
-    return students.filter((student) =>
-      [
+  const filteredStudents = useMemo(() => {
+    const query = search.trim().toLowerCase();
+
+    return students.filter((student) => {
+      if (!query) return true;
+
+      return [
         student.name,
+        student.email,
         student.rollNo,
         student.department,
-        student.year,
-        student.email,
-      ].some((value) =>
-        String(value || "").toLowerCase().includes(query)
-      )
-    );
+        student.course,
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query));
+    });
   }, [students, search]);
 
   const filteredActivities = useMemo(() => {
-    const query = search.toLowerCase().trim();
+    const query = search.trim().toLowerCase();
 
-    return activities.filter((activity) => {
-      const matchesSearch = [
-        activity.student,
-        activity.rollNo,
-        activity.title,
-        activity.category,
-        activity.organizer,
-      ].some((value) =>
-        String(value || "").toLowerCase().includes(query)
-      );
-
+    return activities.filter((item) => {
       const matchesStatus =
         activityFilter === "All" ||
-        activity.reviewStatus === activityFilter;
+        getActivityStatus(item) === activityFilter;
 
-      return matchesSearch && matchesStatus;
+      const matchesCategory =
+        activityCategoryFilter === "All" ||
+        getActivityCategory(item) === activityCategoryFilter;
+
+      const matchesSearch =
+        !query ||
+        [
+          item.title,
+          item.description,
+          item.category,
+          getStudentName(item),
+        ]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(query));
+
+      return matchesStatus && matchesCategory && matchesSearch;
     });
-  }, [activities, search, activityFilter]);
+  }, [activities, activityFilter, activityCategoryFilter, search]);
 
   const filteredCertificates = useMemo(() => {
-    const query = search.toLowerCase().trim();
+    const query = search.trim().toLowerCase();
 
-    return certificates.filter((certificate) => {
-      const matchesSearch = [
-        certificate.student,
-        certificate.rollNo,
-        certificate.title,
-        certificate.issuer,
-      ].some((value) =>
-        String(value || "").toLowerCase().includes(query)
-      );
-
+    return certificates.filter((item) => {
       const matchesStatus =
         certificateFilter === "All" ||
-        certificate.status === certificateFilter;
+        getCertificateStatus(item) === certificateFilter;
 
-      return matchesSearch && matchesStatus;
+      const matchesSearch =
+        !query ||
+        [
+          item.title,
+          item.name,
+          item.issuer,
+          getStudentName(item),
+        ]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(query));
+
+      return matchesStatus && matchesSearch;
     });
-  }, [certificates, search, certificateFilter]);
+  }, [certificates, certificateFilter, search]);
 
-  async function updateActivityReview(id, reviewStatus) {
-    if (actionLoading) return;
+  const openCategory = (category) => {
+    setActivityCategoryFilter(category);
+    setActivityFilter("All");
+    setActivePage("Activities");
+    setSidebarOpen(false);
+    setSearch("");
+  };
 
+  const openDetails = (item, recordType) => {
+    setSelectedItem({
+      ...item,
+      id: getId(item),
+      recordType,
+    });
+  };
+
+  const updateActivityReview = async (id, reviewStatus) => {
     setActionLoading(`activity-${id}`);
-    setLoadError("");
 
     try {
-      const response = await api.patch(
-        `/admin/activities/${id}/review`,
-        { reviewStatus }
-      );
-
-      const updatedActivity = normalizeActivity(
-        response.data.activity || {
-          ...activities.find((item) => item.id === String(id)),
-          reviewStatus,
-        }
-      );
+      await api.patch(`/activities/${id}/review`, { reviewStatus });
 
       setActivities((current) =>
-        current.map((activity) =>
-          activity.id === String(id) ? updatedActivity : activity
+        current.map((item) =>
+          getId(item) === id
+            ? { ...item, reviewStatus, status: reviewStatus }
+            : item
         )
       );
 
       setSelectedItem(null);
-
-      showNotice(
-        response.data.message ||
-          `Activity ${reviewStatus.toLowerCase()} successfully.`
-      );
-
-      try {
-        const dashboardResponse = await api.get("/admin/dashboard");
-        setStatistics({
-          ...EMPTY_STATISTICS,
-          ...(dashboardResponse.data.statistics || {}),
-        });
-      } catch (refreshError) {
-        console.error("Unable to refresh dashboard statistics:", refreshError);
-      }
+      setNotice(`Activity ${reviewStatus.toLowerCase()} successfully.`);
     } catch (error) {
-      console.error("Activity review error:", error);
-      showNotice(
-        getErrorMessage(error, "Unable to update activity review.")
+      setNotice(
+        error?.response?.data?.message ||
+          "Could not update activity review status."
       );
     } finally {
       setActionLoading("");
     }
-  }
+  };
 
-  async function updateCertificateStatus(id, status) {
-    if (actionLoading) return;
-
+  const updateCertificateStatus = async (id, status) => {
     setActionLoading(`certificate-${id}`);
-    setLoadError("");
 
     try {
-      const response = await api.patch(
-        `/admin/certificates/${id}/review`,
-        { status }
-      );
-
-      const returnedCertificate = response.data.certificate;
+      await api.patch(`/certificates/${id}/status`, { status });
 
       setCertificates((current) =>
-        current.map((certificate) => {
-          if (certificate.id !== String(id)) return certificate;
-
-          return normalizeCertificate(
-            returnedCertificate || { ...certificate, status }
-          );
-        })
+        current.map((item) =>
+          getId(item) === id
+            ? { ...item, status, verificationStatus: status }
+            : item
+        )
       );
 
       setSelectedItem(null);
-
-      showNotice(
-        response.data.message ||
-          `Certificate ${status.toLowerCase()} successfully.`
-      );
-
-      try {
-        const dashboardResponse = await api.get("/admin/dashboard");
-        setStatistics({
-          ...EMPTY_STATISTICS,
-          ...(dashboardResponse.data.statistics || {}),
-        });
-      } catch (refreshError) {
-        console.error("Unable to refresh dashboard statistics:", refreshError);
-      }
+      setNotice(`Certificate ${status.toLowerCase()} successfully.`);
     } catch (error) {
-      console.error("Certificate review error:", error);
-      showNotice(
-        getErrorMessage(error, "Unable to update certificate review.")
+      setNotice(
+        error?.response?.data?.message ||
+          "Could not update certificate status."
       );
     } finally {
       setActionLoading("");
     }
-  }
+  };
 
-  function openStudentEditor(student) {
+  const openStudentEditor = (student) => {
     setEditingStudent(student);
     setStudentForm({
-      name: student.name === "Unnamed student" ? "" : student.name,
+      name: student.name || "",
       phone: student.phone || "",
-      department: student.department === "Not provided" ? "" : student.department,
+      department: student.department || "",
       course: student.course || "",
-      semester: student.semester ? String(student.semester) : "",
+      semester: student.semester || "",
       college: student.college || "",
-      enrollmentYear: student.enrollmentYear
-        ? String(student.enrollmentYear)
-        : "",
+      enrollmentYear: student.enrollmentYear || "",
       address: student.address || "",
     });
     setStudentFormError("");
-    setSelectedItem(null);
-  }
+  };
 
-  function closeStudentEditor() {
-    if (actionLoading === "student-save") return;
+  const closeStudentEditor = () => {
     setEditingStudent(null);
-    setStudentForm(EMPTY_STUDENT_FORM);
+    setStudentForm({});
     setStudentFormError("");
-  }
+  };
 
-  function handleStudentFormChange(event) {
+  const handleStudentFormChange = (event) => {
     const { name, value } = event.target;
     setStudentForm((current) => ({ ...current, [name]: value }));
-  }
+  };
 
-  async function saveStudentProfile(event) {
+  const saveStudentProfile = async (event) => {
     event.preventDefault();
-
-    if (!editingStudent || actionLoading) return;
+    if (!editingStudent) return;
 
     setActionLoading("student-save");
     setStudentFormError("");
 
     try {
-      const payload = {
-        name: studentForm.name.trim(),
-        phone: studentForm.phone.trim(),
-        department: studentForm.department.trim(),
-        course: studentForm.course.trim(),
-        semester: Number(studentForm.semester),
-        college: studentForm.college.trim(),
-        enrollmentYear: studentForm.enrollmentYear
-          ? Number(studentForm.enrollmentYear)
-          : "",
-        address: studentForm.address.trim(),
+      const id = getId(editingStudent);
+      const response = await api.put(`/students/${id}`, studentForm);
+      const updatedStudent = response.data?.student || {
+        ...editingStudent,
+        ...studentForm,
       };
-
-      const response = await api.put(
-        `/students/${editingStudent.id}`,
-        payload
-      );
-
-      const updatedStudent =
-        response.data.student || response.data.user;
-
-      if (!updatedStudent) {
-        throw new Error("The server did not return the updated student.");
-      }
-
-      const normalizedStudent = normalizeStudent(updatedStudent);
 
       setStudents((current) =>
         current.map((student) =>
-          student.id === editingStudent.id
-            ? normalizedStudent
-            : student
+          getId(student) === id ? updatedStudent : student
         )
       );
 
-      setEditingStudent(null);
-      setStudentForm(EMPTY_STUDENT_FORM);
-      showNotice(
-        response.data.message || "Student profile updated successfully."
-      );
+      closeStudentEditor();
+      setNotice("Student profile updated successfully.");
     } catch (error) {
-      console.error("Student profile update error:", error);
       setStudentFormError(
-        getErrorMessage(error, "Unable to update student profile.")
+        error?.response?.data?.message ||
+          "Could not save student profile."
       );
     } finally {
       setActionLoading("");
     }
-  }
-
-  function changePage(page) {
-    setActivePage(page);
-    setSearch("");
-    setSidebarOpen(false);
-  }
-
-  function openDetails(item, type) {
-    setSelectedItem({ ...item, recordType: type });
-  }
-
-  function renderActivityTable(items) {
-    if (!items.length) {
-      return <EmptyState message="No activities found." />;
-    }
-
-    return (
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[780px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
-            <tr>
-              <th className="px-5 py-4 font-semibold">Student</th>
-              <th className="px-5 py-4 font-semibold">Activity</th>
-              <th className="px-5 py-4 font-semibold">Category</th>
-              <th className="px-5 py-4 font-semibold">Date</th>
-              <th className="px-5 py-4 font-semibold">Activity status</th>
-              <th className="px-5 py-4 font-semibold">Review</th>
-              <th className="px-5 py-4 font-semibold">Actions</th>
-            </tr>
-          </thead>
-
-          <tbody className="divide-y divide-slate-100">
-            {items.map((activity) => {
-              const busy = actionLoading === `activity-${activity.id}`;
-
-              return (
-                <tr key={activity.id} className="hover:bg-slate-50/70">
-                  <td className="px-5 py-4">
-                    <p className="font-semibold text-slate-800">
-                      {activity.student}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      {activity.rollNo}
-                    </p>
-                  </td>
-
-                  <td className="px-5 py-4 font-medium text-slate-700">
-                    {activity.title}
-                  </td>
-
-                  <td className="px-5 py-4 text-slate-600">
-                    {activity.category}
-                  </td>
-
-                  <td className="px-5 py-4 text-slate-600">
-                    {activity.date || "—"}
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <StatusBadge status={activity.status} />
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <StatusBadge status={activity.reviewStatus} />
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => openDetails(activity, "activity")}
-                        title="View details"
-                        className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-                      >
-                        <Eye size={16} />
-                      </button>
-
-                      {activity.reviewStatus === "Pending" && (
-                        <>
-                          <button
-                            disabled={Boolean(actionLoading)}
-                            onClick={() =>
-                              updateActivityReview(activity.id, "Approved")
-                            }
-                            title="Approve activity"
-                            className="rounded-lg border border-emerald-200 p-2 text-emerald-700 hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-50"
-                          >
-                            {busy ? (
-                              <RefreshCw size={16} className="animate-spin" />
-                            ) : (
-                              <Check size={16} />
-                            )}
-                          </button>
-
-                          <button
-                            disabled={Boolean(actionLoading)}
-                            onClick={() =>
-                              updateActivityReview(activity.id, "Rejected")
-                            }
-                            title="Reject activity"
-                            className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50 disabled:cursor-wait disabled:opacity-50"
-                          >
-                            <XCircle size={16} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-
-  function renderCertificateTable(items) {
-    if (!items.length) {
-      return <EmptyState message="No certificates found." />;
-    }
-
-    return (
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[650px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
-            <tr>
-              <th className="px-5 py-4 font-semibold">Student</th>
-              <th className="px-5 py-4 font-semibold">Certificate</th>
-              <th className="px-5 py-4 font-semibold">Issuer</th>
-              <th className="px-5 py-4 font-semibold">Status</th>
-              <th className="px-5 py-4 font-semibold">Actions</th>
-            </tr>
-          </thead>
-
-          <tbody className="divide-y divide-slate-100">
-            {items.map((certificate) => {
-              const busy =
-                actionLoading === `certificate-${certificate.id}`;
-
-              return (
-                <tr key={certificate.id} className="hover:bg-slate-50/70">
-                  <td className="px-5 py-4 font-semibold text-slate-800">
-                    {certificate.student}
-                  </td>
-
-                  <td className="px-5 py-4 text-slate-700">
-                    {certificate.title}
-                  </td>
-
-                  <td className="px-5 py-4 text-slate-600">
-                    {certificate.issuer || "—"}
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <StatusBadge status={certificate.status} />
-                  </td>
-
-                  <td className="px-5 py-4">
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() =>
-                          openDetails(certificate, "certificate")
-                        }
-                        title="View certificate details"
-                        className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-                      >
-                        <Eye size={16} />
-                      </button>
-
-                      {certificate.status === "Pending" && (
-                        <>
-                          <button
-                            disabled={Boolean(actionLoading)}
-                            onClick={() =>
-                              updateCertificateStatus(
-                                certificate.id,
-                                "Verified"
-                              )
-                            }
-                            title="Verify certificate"
-                            className="rounded-lg border border-emerald-200 p-2 text-emerald-700 hover:bg-emerald-50 disabled:cursor-wait disabled:opacity-50"
-                          >
-                            {busy ? (
-                              <RefreshCw size={16} className="animate-spin" />
-                            ) : (
-                              <Check size={16} />
-                            )}
-                          </button>
-
-                          <button
-                            disabled={Boolean(actionLoading)}
-                            onClick={() =>
-                              updateCertificateStatus(
-                                certificate.id,
-                                "Rejected"
-                              )
-                            }
-                            title="Reject certificate"
-                            className="rounded-lg border border-red-200 p-2 text-red-600 hover:bg-red-50 disabled:cursor-wait disabled:opacity-50"
-                          >
-                            <XCircle size={16} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-
-  function renderStudentsTable(items) {
-    if (!items.length) {
-      return <EmptyState message="No students found." />;
-    }
-
-    return (
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[750px] text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase tracking-wider text-slate-500">
-            <tr>
-              <th className="px-5 py-4 font-semibold">Student</th>
-              <th className="px-5 py-4 font-semibold">Roll number</th>
-              <th className="px-5 py-4 font-semibold">Department</th>
-              <th className="px-5 py-4 font-semibold">Semester</th>
-              <th className="px-5 py-4 font-semibold">Status</th>
-              <th className="px-5 py-4 font-semibold">Actions</th>
-            </tr>
-          </thead>
-
-          <tbody className="divide-y divide-slate-100">
-            {items.map((student) => (
-              <tr key={student.id} className="hover:bg-slate-50/70">
-                <td className="px-5 py-4">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700">
-                      {student.name?.charAt(0) || "S"}
-                    </div>
-
-                    <div>
-                      <p className="font-semibold text-slate-800">
-                        {student.name}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {student.email}
-                      </p>
-                    </div>
-                  </div>
-                </td>
-
-                <td className="px-5 py-4 text-slate-600">{student.rollNo}</td>
-                <td className="px-5 py-4 text-slate-600">
-                  {student.department}
-                </td>
-                <td className="px-5 py-4 text-slate-600">{student.year}</td>
-
-                <td className="px-5 py-4">
-                  <StatusBadge status={student.status} />
-                </td>
-
-                <td className="px-5 py-4">
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => openDetails(student, "student")}
-                      className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100"
-                      title="View student details"
-                    >
-                      <Eye size={16} />
-                    </button>
-
-                    <button
-                      onClick={() => openStudentEditor(student)}
-                      className="rounded-lg border border-indigo-200 p-2 text-indigo-600 hover:bg-indigo-50"
-                      title="Edit student profile"
-                    >
-                      <Pencil size={16} />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-
-  function renderOverview() {
-    const totalStudents = statistics.totalStudents;
-    const totalActivities = statistics.totalActivities;
-    const totalCertificates = statistics.totalCertificates;
-
-    const pendingCount =
-      statistics.pendingActivities + statistics.pendingCertificates;
-
-    const categoryCounts = activities.reduce((counts, activity) => {
-      const category = activity.category || "Other";
-      counts[category] = (counts[category] || 0) + 1;
-      return counts;
-    }, {});
-
-    const maxCategoryCount = Math.max(
-      1,
-      ...Object.values(categoryCounts)
-    );
-
-    return (
-      <>
-        <section className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
-          <StatCard
-            title="Total Students"
-            value={totalStudents}
-            subtitle="Registered student records"
-            icon={Users}
-            color="blue"
-          />
-          <StatCard
-            title="Total Activities"
-            value={totalActivities}
-            subtitle="Database activity records"
-            icon={ClipboardList}
-            color="violet"
-          />
-          <StatCard
-            title="Certificates"
-            value={totalCertificates}
-            subtitle="Database certificate records"
-            icon={Award}
-            color="emerald"
-          />
-          <StatCard
-            title="Pending Reviews"
-            value={pendingCount}
-            subtitle="Activities and certificates"
-            icon={Clock}
-            color="amber"
-          />
-        </section>
-
-        <section className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm xl:col-span-2">
-            <div className="mb-5 flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">
-                  Recent Activity Submissions
-                </h2>
-                <p className="mt-1 text-sm text-slate-500">
-                  Review the latest student activities.
-                </p>
-              </div>
-              <button
-                onClick={() => changePage("Activities")}
-                className="whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold text-indigo-600 hover:bg-indigo-50"
-              >
-                View all
-              </button>
-            </div>
-            {renderActivityTable(activities.slice(0, 4))}
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="mb-5">
-              <h2 className="text-lg font-bold text-slate-900">
-                Activity Categories
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Submitted activities by category.
-              </p>
-            </div>
-
-            {Object.keys(categoryCounts).length === 0 ? (
-              <EmptyState message="No activity categories yet." />
-            ) : (
-              <div className="space-y-5">
-                {Object.entries(categoryCounts).map(([category, count]) => (
-                  <div key={category}>
-                    <div className="mb-2 flex items-center justify-between gap-3">
-                      <span className="text-sm font-medium text-slate-700">
-                        {category}
-                      </span>
-                      <span className="text-sm font-bold text-slate-900">
-                        {count}
-                      </span>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className="h-full rounded-full bg-indigo-500"
-                        style={{
-                          width: `${(count / maxCategoryCount) * 100}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="mt-7 rounded-xl bg-indigo-50 p-4">
-              <div className="flex items-center gap-3">
-                <div className="rounded-lg bg-white p-2 text-indigo-600">
-                  <TrendingUp size={20} />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-indigo-900">
-                    Activity overview
-                  </p>
-                  <p className="mt-1 text-xs text-indigo-700">
-                    {statistics.approvedActivities} approved activities recorded.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
-                  <Clock size={21} />
-                </div>
-                <div>
-                  <h2 className="font-bold text-slate-900">
-                    Pending Activities
-                  </h2>
-                  <p className="text-sm text-slate-500">
-                    Awaiting administrator review
-                  </p>
-                </div>
-              </div>
-              <span className="rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-amber-700">
-                {pendingActivities.length}
-              </span>
-            </div>
-
-            {pendingActivities.length === 0 ? (
-              <EmptyState message="All activities have been reviewed." />
-            ) : (
-              <div className="space-y-3">
-                {pendingActivities.slice(0, 3).map((activity) => (
-                  <div
-                    key={activity.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-800">
-                        {activity.title}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {activity.student}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => changePage("Activities")}
-                      className="shrink-0 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                    >
-                      Review
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="mb-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-blue-50 p-3 text-blue-600">
-                  <FileCheck size={21} />
-                </div>
-                <div>
-                  <h2 className="font-bold text-slate-900">
-                    Pending Certificates
-                  </h2>
-                  <p className="text-sm text-slate-500">
-                    Certificates requiring verification
-                  </p>
-                </div>
-              </div>
-              <span className="rounded-full bg-blue-100 px-3 py-1 text-sm font-bold text-blue-700">
-                {pendingCertificates.length}
-              </span>
-            </div>
-
-            {pendingCertificates.length === 0 ? (
-              <EmptyState message="All certificates have been reviewed." />
-            ) : (
-              <div className="space-y-3">
-                {pendingCertificates.slice(0, 3).map((certificate) => (
-                  <div
-                    key={certificate.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-800">
-                        {certificate.title}
-                      </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        {certificate.student}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => changePage("Certificates")}
-                      className="shrink-0 rounded-lg bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-                    >
-                      Review
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </section>
-      </>
-    );
-  }
-
-  function renderPageContent() {
-    if (activePage === "Overview") {
-      return renderOverview();
-    }
-
-    if (activePage === "Students") {
-      return (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="border-b border-slate-100 p-5">
-            <h2 className="text-lg font-bold text-slate-900">
-              Student Directory
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              View and edit registered student records.
-            </p>
-          </div>
-          {renderStudentsTable(filteredStudents)}
-        </section>
-      );
-    }
-
-    if (activePage === "Activities") {
-      return (
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">
-                Activity Management
-              </h2>
-              <p className="mt-1 text-sm text-slate-500">
-                Approve or reject student activity submissions.
-              </p>
-            </div>
-            <select
-              value={activityFilter}
-              onChange={(event) => setActivityFilter(event.target.value)}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
-            >
-              <option value="All">All review statuses</option>
-              <option value="Pending">Pending</option>
-              <option value="Approved">Approved</option>
-              <option value="Rejected">Rejected</option>
-            </select>
-          </div>
-          {renderActivityTable(filteredActivities)}
-        </section>
-      );
-    }
-
-    return (
-      <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-col gap-4 border-b border-slate-100 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">
-              Certificate Verification
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Review and verify submitted certificates.
-            </p>
-          </div>
-          <select
-            value={certificateFilter}
-            onChange={(event) => setCertificateFilter(event.target.value)}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
-          >
-            <option value="All">All statuses</option>
-            <option value="Pending">Pending</option>
-            <option value="Verified">Verified</option>
-            <option value="Rejected">Rejected</option>
-          </select>
-        </div>
-        {renderCertificateTable(filteredCertificates)}
-      </section>
-    );
-  }
-
-  const pageDescriptions = {
-    Overview: "Monitor student records, activities, and certificates.",
-    Students: "Manage and review student information.",
-    Activities: "Review and manage student activity submissions.",
-    Certificates: "Verify student certificates and achievements.",
   };
 
+  const logout = () => {
+    localStorage.removeItem("collegeTrackToken");
+    localStorage.removeItem("collegeTrackUser");
+    navigate("/login", { replace: true });
+  };
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
+      {/* Mobile sidebar backdrop */}
       {sidebarOpen && (
         <button
-          aria-label="Close navigation"
+          type="button"
+          aria-label="Close sidebar"
+          className="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-950/40 lg:hidden"
         />
       )}
 
+      {/* Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-slate-950 text-white transition-transform duration-300 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-slate-200 bg-white transition-transform duration-300 lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
-        } lg:translate-x-0`}
+        }`}
       >
-        <div className="flex h-20 items-center justify-between border-b border-white/10 px-6">
+        <div className="flex h-20 items-center justify-between border-b border-slate-100 px-6">
           <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-indigo-500 p-2.5">
-              <GraduationCap size={25} />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white">
+              <GraduationCap size={23} />
             </div>
             <div>
-              <h1 className="text-lg font-bold tracking-tight">
-                CollegeTrack
-              </h1>
-              <p className="text-xs text-slate-400">Admin workspace</p>
+              <h1 className="text-lg font-bold text-slate-900">CollegeTrack</h1>
+              <p className="text-xs text-slate-500">Admin Portal</p>
             </div>
           </div>
           <button
+            type="button"
+            className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 lg:hidden"
             onClick={() => setSidebarOpen(false)}
-            className="rounded-lg p-2 text-slate-400 hover:bg-white/10 lg:hidden"
             aria-label="Close menu"
           >
-            <X size={21} />
+            <X size={20} />
           </button>
         </div>
 
-        <div className="px-4 pt-7">
-          <p className="px-3 text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">
-            Main menu
+        <nav className="flex-1 space-y-1 px-3 py-5">
+          <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            Workspace
           </p>
-          <nav className="mt-3 space-y-1">
-            {navigation.map(({ name, icon: Icon }) => {
-              const active = activePage === name;
-              return (
-                <button
-                  key={name}
-                  onClick={() => changePage(name)}
-                  className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${
-                    active
-                      ? "bg-indigo-600 text-white shadow-lg shadow-indigo-950/30"
-                      : "text-slate-300 hover:bg-white/5 hover:text-white"
-                  }`}
-                >
-                  <Icon size={19} />
-                  <span>{name}</span>
-                  {name === "Activities" && pendingActivities.length > 0 && (
-                    <span className="ml-auto rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-950">
-                      {pendingActivities.length}
-                    </span>
-                  )}
-                  {name === "Certificates" &&
-                    pendingCertificates.length > 0 && (
-                      <span className="ml-auto rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-slate-950">
-                        {pendingCertificates.length}
-                      </span>
-                    )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
 
-        <div className="mt-auto p-4">
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-            <div className="flex items-center gap-3">
-              <div className="rounded-xl bg-indigo-500/20 p-2.5 text-indigo-300">
-                <ShieldCheck size={22} />
-              </div>
-              <div>
-                <p className="text-sm font-semibold">Administrator</p>
-                <p className="mt-1 text-xs text-slate-400">
-                  CollegeTrack portal
-                </p>
-              </div>
+          {navigation.map(({ name, icon: Icon }) => (
+            <button
+              key={name}
+              type="button"
+              onClick={() => changePage(name)}
+              className={`flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-medium transition ${
+                activePage === name
+                  ? "bg-indigo-50 text-indigo-700"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+              }`}
+            >
+              <Icon size={19} />
+              <span>{name}</span>
+
+              {name === "Activities" && statistics.pendingActivities > 0 && (
+                <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">
+                  {statistics.pendingActivities}
+                </span>
+              )}
+
+              {name === "Certificates" &&
+                statistics.pendingCertificates > 0 && (
+                  <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-700">
+                    {statistics.pendingCertificates}
+                  </span>
+                )}
+            </button>
+          ))}
+        </nav>
+
+        <div className="border-t border-slate-100 p-4">
+          <div className="mb-3 flex items-center gap-3 rounded-xl bg-slate-50 p-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-100 text-indigo-700">
+              <ShieldCheck size={18} />
             </div>
-            <div className="mt-4 flex items-center gap-2 text-xs text-emerald-400">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
-              Dashboard active
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-slate-800">
+                Administrator
+              </p>
+              <p className="text-xs text-slate-500">CollegeTrack</p>
             </div>
           </div>
 
           <button
-            onClick={() =>
-              showNotice(
-                "Please use your application's logout option to end your session."
-              )
-            }
-            className="mt-3 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-400 transition hover:bg-white/5 hover:text-white"
+            type="button"
+            onClick={logout}
+            className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-red-50 hover:text-red-600"
           >
             <LogOut size={18} />
             Logout
@@ -1353,165 +558,648 @@ export default function AdminDashboard() {
         </div>
       </aside>
 
-      <div className="min-h-screen lg:pl-72">
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
-          <div className="flex h-20 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-            <div className="flex min-w-0 items-center gap-3">
-              <button
-                onClick={() => setSidebarOpen(true)}
-                className="rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 lg:hidden"
-                aria-label="Open menu"
-              >
-                <Menu size={21} />
-              </button>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="truncate text-xl font-bold text-slate-900 sm:text-2xl">
-                    {activePage}
-                  </h2>
-                  <span className="hidden rounded-md bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-700 sm:inline-flex">
-                    ADMIN
-                  </span>
-                </div>
-                <p className="mt-1 hidden text-sm text-slate-500 sm:block">
-                  {pageDescriptions[activePage]}
-                </p>
-              </div>
+      {/* Main content */}
+      <div className="min-h-screen lg:pl-64">
+        {/* Header */}
+        <header className="sticky top-0 z-30 flex h-20 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="rounded-xl p-2 text-slate-600 hover:bg-slate-100 lg:hidden"
+              aria-label="Open menu"
+            >
+              <Menu size={21} />
+            </button>
+
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">{activePage}</h2>
+              <p className="hidden text-xs text-slate-500 sm:block">
+                Manage student activities and achievements
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <div className="relative hidden sm:block">
+              <Search
+                size={17}
+                className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={`Search ${activePage.toLowerCase()}...`}
+                className="w-56 rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-indigo-500 focus:bg-white"
+              />
             </div>
 
-            <div className="flex shrink-0 items-center gap-3">
-              <div className="hidden items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 md:flex">
-                <CalendarDays size={17} className="text-slate-500" />
-                <span className="text-sm font-medium text-slate-600">
-                  {new Date().toLocaleDateString("en-IN", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                  })}
+            <button
+              type="button"
+              onClick={() => {
+                if (statistics.pendingActivities > 0) {
+                  changePage("Activities");
+                  setActivityFilter("Pending");
+                  setActivityCategoryFilter("All");
+                } else if (statistics.pendingCertificates > 0) {
+                  changePage("Certificates");
+                  setCertificateFilter("Pending");
+                } else {
+                  changePage("Activities");
+                }
+              }}
+              className="relative rounded-xl border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-50"
+              aria-label="Notifications"
+              title="Review pending items"
+            >
+              <Bell size={19} />
+              {(statistics.pendingActivities + statistics.pendingCertificates) >
+                0 && (
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+                  {statistics.pendingActivities +
+                    statistics.pendingCertificates}
                 </span>
-              </div>
-              <button
-                onClick={() => changePage("Activities")}
-                className="relative rounded-xl border border-slate-200 p-2.5 text-slate-600 transition hover:bg-slate-50"
-                title="Review pending submissions"
-              >
-                <Bell size={19} />
-                {pendingActivities.length + pendingCertificates.length > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
-                    {pendingActivities.length + pendingCertificates.length}
-                  </span>
-                )}
-              </button>
-              <div className="hidden h-10 w-10 items-center justify-center rounded-full bg-indigo-100 font-bold text-indigo-700 sm:flex">
-                AD
-              </div>
-            </div>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={loadDashboard}
+              disabled={loading}
+              className="rounded-xl border border-slate-200 p-2.5 text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              aria-label="Refresh dashboard"
+              title="Refresh"
+            >
+              <RefreshCw size={18} className={loading ? "animate-spin" : ""} />
+            </button>
           </div>
         </header>
 
-        <main className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8">
+          {/* Mobile search */}
+          <div className="relative sm:hidden">
+            <Search
+              size={17}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder={`Search ${activePage.toLowerCase()}...`}
+              className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-indigo-500"
+            />
+          </div>
+
           {notice && (
             <div
               role="status"
-              className="mb-5 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700"
+              className="flex items-center justify-between rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm text-indigo-800"
             >
-              <CheckCircle size={18} />
-              {notice}
+              <span>{notice}</span>
+              <button
+                type="button"
+                onClick={() => setNotice("")}
+                aria-label="Dismiss message"
+              >
+                <X size={17} />
+              </button>
             </div>
           )}
 
-          {activePage !== "Overview" && (
-            <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm text-slate-500">
-                Search and manage database records below.
-              </p>
-              <div className="relative w-full sm:max-w-sm">
-                <Search
-                  size={18}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                />
-                <input
-                  type="search"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={`Search ${activePage.toLowerCase()}...`}
-                  className="w-full rounded-xl border border-slate-200 bg-white py-3 pl-10 pr-4 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
-                />
-              </div>
+          {loadError && (
+            <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 sm:flex-row sm:items-center sm:justify-between">
+              <span>{loadError}</span>
+              <button
+                type="button"
+                onClick={loadDashboard}
+                className="font-semibold underline"
+              >
+                Try again
+              </button>
             </div>
           )}
 
           {loading ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center">
-              <RefreshCw
-                size={28}
-                className="mx-auto animate-spin text-indigo-600"
-              />
-              <p className="mt-4 text-sm font-medium text-slate-600">
-                Loading dashboard data from MongoDB...
-              </p>
-            </div>
-          ) : loadError ? (
-            <div
-              role="alert"
-              className="rounded-2xl border border-red-200 bg-red-50 p-6"
-            >
-              <h3 className="font-semibold text-red-800">
-                Unable to load admin dashboard
-              </h3>
-              <p className="mt-2 text-sm text-red-700">{loadError}</p>
-              <button
-                onClick={loadDashboard}
-                className="mt-4 rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700"
-              >
-                Retry
-              </button>
+            <div className="flex min-h-64 items-center justify-center">
+              <div className="flex items-center gap-3 text-sm text-slate-500">
+                <RefreshCw size={20} className="animate-spin" />
+                Loading dashboard...
+              </div>
             </div>
           ) : (
-            renderPageContent()
-          )}
+            <>
+              {activePage === "Overview" && (
+                <section className="space-y-6">
+                  {/* Welcome banner */}
+                  <div className="overflow-hidden rounded-2xl bg-gradient-to-r from-indigo-600 via-violet-600 to-purple-600 p-6 text-white shadow-sm sm:p-8">
+                    <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+                      <div>
+                        <p className="text-sm font-medium text-indigo-100">
+                          CollegeTrack Administration
+                        </p>
+                        <h3 className="mt-2 text-2xl font-bold sm:text-3xl">
+                          Welcome back, Administrator!
+                        </h3>
+                        <p className="mt-2 max-w-xl text-sm text-indigo-100">
+                          Track student achievements, review submissions, and
+                          keep campus activity records up to date.
+                        </p>
+                      </div>
+                      <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/15">
+                        <GraduationCap size={34} />
+                      </div>
+                    </div>
+                  </div>
 
-          <footer className="mt-8 flex flex-col gap-2 border-t border-slate-200 pt-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between">
-            <p>
-              © {new Date().getFullYear()} CollegeTrack. Student activity
-              management system.
-            </p>
-            <p className="flex items-center gap-1.5">
-              <Activity size={14} />
-              Connected to backend
-            </p>
-          </footer>
+                  {/* Statistics */}
+                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                    <StatCard
+                      title="Total Students"
+                      value={statistics.totalStudents}
+                      subtitle="Registered students"
+                      icon={Users}
+                      color="blue"
+                    />
+                    <StatCard
+                      title="Activities"
+                      value={statistics.totalActivities}
+                      subtitle="Submitted activities"
+                      icon={Activity}
+                      color="violet"
+                    />
+                    <StatCard
+                      title="Certificates"
+                      value={statistics.totalCertificates}
+                      subtitle="Uploaded certificates"
+                      icon={Award}
+                      color="emerald"
+                    />
+                    <StatCard
+                      title="Pending Reviews"
+                      value={
+                        statistics.pendingActivities +
+                        statistics.pendingCertificates
+                      }
+                      subtitle="Awaiting administrator review"
+                      icon={Clock}
+                      color="amber"
+                    />
+                  </div>
+
+                  {/* Category summaries */}
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="font-bold text-slate-900">
+                          Activity Categories
+                        </h3>
+                        <p className="mt-1 text-sm text-slate-500">
+                          Select a category to review its activities.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => openCategory("All")}
+                        className="text-sm font-semibold text-indigo-600 hover:text-indigo-800"
+                      >
+                        View all
+                      </button>
+                    </div>
+
+                    {activityCategories.length === 0 ? (
+                      <EmptyState message="No activity categories available yet." />
+                    ) : (
+                      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        {activityCategories.map((category) => {
+                          const count = activities.filter(
+                            (item) => getActivityCategory(item) === category
+                          ).length;
+                          const pendingCount = activities.filter(
+                            (item) =>
+                              getActivityCategory(item) === category &&
+                              getActivityStatus(item) === "Pending"
+                          ).length;
+
+                          return (
+                            <button
+                              key={category}
+                              type="button"
+                              onClick={() => openCategory(category)}
+                              className="rounded-xl border border-slate-200 p-4 text-left transition hover:border-indigo-300 hover:bg-indigo-50/50"
+                            >
+                              <div className="flex items-start justify-between gap-3">
+                                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                                  <Activity size={20} />
+                                </div>
+                                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                                  {count}
+                                </span>
+                              </div>
+                              <h4 className="mt-3 font-semibold text-slate-900">
+                                {category}
+                              </h4>
+                              <p className="mt-1 text-xs text-slate-500">
+                                {pendingCount} pending review
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Recent activity */}
+                  <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                    <div className="mb-4 flex items-center justify-between">
+                      <div>
+                        <h3 className="font-bold text-slate-900">
+                          Recent Activities
+                        </h3>
+                        <p className="mt-1 text-sm text-slate-500">
+                          Latest student submissions
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => changePage("Activities")}
+                        className="text-sm font-semibold text-indigo-600 hover:text-indigo-800"
+                      >
+                        View all
+                      </button>
+                    </div>
+
+                    {activities.length === 0 ? (
+                      <EmptyState message="No activities submitted yet." />
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[600px] text-left text-sm">
+                          <thead>
+                            <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
+                              <th className="pb-3 font-semibold">Activity</th>
+                              <th className="pb-3 font-semibold">Student</th>
+                              <th className="pb-3 font-semibold">Category</th>
+                              <th className="pb-3 font-semibold">Status</th>
+                              <th className="pb-3 text-right font-semibold">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {activities.slice(0, 5).map((item) => (
+                              <tr key={getId(item)}>
+                                <td className="py-3.5 pr-3 font-medium text-slate-800">
+                                  {item.title || item.name || "Untitled activity"}
+                                </td>
+                                <td className="py-3.5 pr-3 text-slate-600">
+                                  {getStudentName(item)}
+                                </td>
+                                <td className="py-3.5 pr-3 text-slate-600">
+                                  {getActivityCategory(item)}
+                                </td>
+                                <td className="py-3.5 pr-3">
+                                  <StatusBadge status={getActivityStatus(item)} />
+                                </td>
+                                <td className="py-3.5 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => openDetails(item, "activity")}
+                                    className="rounded-lg p-2 text-indigo-600 hover:bg-indigo-50"
+                                    aria-label="View activity"
+                                  >
+                                    <Eye size={17} />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+              {/* Students page */}
+              {activePage === "Students" && (
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                  <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="font-bold text-slate-900">Students</h3>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Manage registered student profiles.
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                      {filteredStudents.length} students
+                    </span>
+                  </div>
+
+                  {filteredStudents.length === 0 ? (
+                    <EmptyState message="No students found." />
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[650px] text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
+                            <th className="pb-3 font-semibold">Student</th>
+                            <th className="pb-3 font-semibold">Roll No.</th>
+                            <th className="pb-3 font-semibold">Department</th>
+                            <th className="pb-3 font-semibold">Course</th>
+                            <th className="pb-3 text-right font-semibold">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredStudents.map((student) => (
+                            <tr key={getId(student)}>
+                              <td className="py-4 pr-3">
+                                <div className="flex items-center gap-3">
+                                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+                                    <UserRound size={17} />
+                                  </div>
+                                  <div>
+                                    <p className="font-semibold text-slate-800">
+                                      {student.name || "Unnamed student"}
+                                    </p>
+                                    <p className="text-xs text-slate-500">
+                                      {student.email || "No email"}
+                                    </p>
+                                  </div>
+                                </div>
+                              </td>
+                              <td className="py-4 pr-3 text-slate-600">
+                                {student.rollNo || student.rollNumber || "—"}
+                              </td>
+                              <td className="py-4 pr-3 text-slate-600">
+                                {student.department || "—"}
+                              </td>
+                              <td className="py-4 pr-3 text-slate-600">
+                                {student.course || "—"}
+                              </td>
+                              <td className="py-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => openStudentEditor(student)}
+                                  className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700"
+                                >
+                                  <Pencil size={14} />
+                                  Edit
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* Activities page */}
+              {activePage === "Activities" && (
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                  <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-bold text-slate-900">Activities</h3>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Review and manage student activity submissions.
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                      {filteredActivities.length} activities
+                    </span>
+                  </div>
+
+                  <div className="mb-5 flex flex-wrap gap-3">
+                    <label className="flex items-center gap-2 text-sm">
+                      <span className="font-medium text-slate-500">Status:</span>
+                      <select
+                        value={activityFilter}
+                        onChange={(event) => setActivityFilter(event.target.value)}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                      >
+                        <option value="All">All statuses</option>
+                        <option value="Pending">Pending</option>
+                        <option value="Approved">Approved</option>
+                        <option value="Rejected">Rejected</option>
+                      </select>
+                    </label>
+
+                    <label className="flex items-center gap-2 text-sm">
+                      <span className="font-medium text-slate-500">Category:</span>
+                      <select
+                        value={activityCategoryFilter}
+                        onChange={(event) =>
+                          setActivityCategoryFilter(event.target.value)
+                        }
+                        className="max-w-[220px] rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                      >
+                        <option value="All">All categories</option>
+                        {activityCategories.map((category) => (
+                          <option key={category} value={category}>
+                            {category}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {(activityFilter !== "All" ||
+                      activityCategoryFilter !== "All") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActivityFilter("All");
+                          setActivityCategoryFilter("All");
+                        }}
+                        className="rounded-lg px-3 py-2 text-sm font-semibold text-indigo-600 hover:bg-indigo-50"
+                      >
+                        Clear filters
+                      </button>
+                    )}
+                  </div>
+
+                  {filteredActivities.length === 0 ? (
+                    <EmptyState message="No activities match your filters." />
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[750px] text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
+                            <th className="pb-3 font-semibold">Activity</th>
+                            <th className="pb-3 font-semibold">Student</th>
+                            <th className="pb-3 font-semibold">Category</th>
+                            <th className="pb-3 font-semibold">Date</th>
+                            <th className="pb-3 font-semibold">Status</th>
+                            <th className="pb-3 text-right font-semibold">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredActivities.map((item) => (
+                            <tr key={getId(item)}>
+                              <td className="py-4 pr-3">
+                                <p className="font-semibold text-slate-800">
+                                  {item.title || item.name || "Untitled activity"}
+                                </p>
+                                <p className="mt-1 max-w-xs truncate text-xs text-slate-500">
+                                  {item.description || "No description"}
+                                </p>
+                              </td>
+                              <td className="py-4 pr-3 text-slate-600">
+                                {getStudentName(item)}
+                              </td>
+                              <td className="py-4 pr-3 text-slate-600">
+                                {getActivityCategory(item)}
+                              </td>
+                              <td className="py-4 pr-3 text-slate-600">
+                                {item.date
+                                  ? new Date(item.date).toLocaleDateString()
+                                  : "—"}
+                              </td>
+                              <td className="py-4 pr-3">
+                                <StatusBadge status={getActivityStatus(item)} />
+                              </td>
+                              <td className="py-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => openDetails(item, "activity")}
+                                  className="rounded-lg p-2 text-indigo-600 hover:bg-indigo-50"
+                                  aria-label="View activity details"
+                                >
+                                  <Eye size={17} />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* Certificates page */}
+              {activePage === "Certificates" && (
+                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
+                  <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-bold text-slate-900">Certificates</h3>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Verify student certificates and achievements.
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600">
+                      {filteredCertificates.length} certificates
+                    </span>
+                  </div>
+
+                  <div className="mb-5 flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-2 text-sm">
+                      <span className="font-medium text-slate-500">Status:</span>
+                      <select
+                        value={certificateFilter}
+                        onChange={(event) => setCertificateFilter(event.target.value)}
+                        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                      >
+                        <option value="All">All statuses</option>
+                        <option value="Pending">Pending</option>
+                        <option value="Verified">Verified</option>
+                        <option value="Rejected">Rejected</option>
+                      </select>
+                    </label>
+
+                    {certificateFilter !== "All" && (
+                      <button
+                        type="button"
+                        onClick={() => setCertificateFilter("All")}
+                        className="rounded-lg px-3 py-2 text-sm font-semibold text-indigo-600 hover:bg-indigo-50"
+                      >
+                        Clear filter
+                      </button>
+                    )}
+                  </div>
+
+                  {filteredCertificates.length === 0 ? (
+                    <EmptyState message="No certificates match your filters." />
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[700px] text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-400">
+                            <th className="pb-3 font-semibold">Certificate</th>
+                            <th className="pb-3 font-semibold">Student</th>
+                            <th className="pb-3 font-semibold">Issuer</th>
+                            <th className="pb-3 font-semibold">Status</th>
+                            <th className="pb-3 text-right font-semibold">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredCertificates.map((item) => (
+                            <tr key={getId(item)}>
+                              <td className="py-4 pr-3 font-semibold text-slate-800">
+                                {item.title || item.name || "Certificate"}
+                              </td>
+                              <td className="py-4 pr-3 text-slate-600">
+                                {getStudentName(item)}
+                              </td>
+                              <td className="py-4 pr-3 text-slate-600">
+                                {item.issuer || item.issuedBy || "—"}
+                              </td>
+                              <td className="py-4 pr-3">
+                                <StatusBadge status={getCertificateStatus(item)} />
+                              </td>
+                              <td className="py-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => openDetails(item, "certificate")}
+                                  className="rounded-lg p-2 text-indigo-600 hover:bg-indigo-50"
+                                  aria-label="View certificate details"
+                                >
+                                  <Eye size={17} />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
+            </>
+          )}
         </main>
       </div>
-
+    </div>
+  );
+  {/* Activity / Certificate Details Modal */}
       {selectedItem && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setSelectedItem(null);
-            }
-          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => setSelectedItem(null)}
         >
           <div
             role="dialog"
             aria-modal="true"
-            aria-labelledby="details-title"
-            className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"
+            aria-labelledby="details-modal-title"
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl"
+            onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start justify-between border-b border-slate-100 p-5 sm:p-6">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
-                  {selectedItem.recordType} details
+                <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">
+                  {selectedItem.recordType === "activity"
+                    ? "Activity submission"
+                    : "Certificate submission"}
                 </p>
-                <h2
-                  id="details-title"
-                  className="mt-2 text-xl font-bold text-slate-900"
+                <h3
+                  id="details-modal-title"
+                  className="mt-1 text-xl font-bold text-slate-900"
                 >
-                  {selectedItem.title || selectedItem.name || "Record details"}
-                </h2>
+                  {selectedItem.title ||
+                    selectedItem.name ||
+                    "Submission details"}
+                </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setSelectedItem(null)}
                 className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
                 aria-label="Close details"
@@ -1520,185 +1208,195 @@ export default function AdminDashboard() {
               </button>
             </div>
 
-            <div className="mt-6 max-h-[50vh] space-y-4 overflow-y-auto">
-              {Object.entries(selectedItem)
-                .filter(
-                  ([key]) =>
-                    ![
-                      "recordType",
-                      "id",
-                      "_id",
-                      "__v",
-                      "verificationUrl",
-                      "certificateUrl",
-                      "student",
-                    ].includes(key) &&
-                    typeof selectedItem[key] !== "object"
-                )
-                .map(([key, value]) => (
-                  <div
-                    key={key}
-                    className="flex flex-col gap-1 border-b border-slate-100 pb-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
-                  >
-                    <span className="text-sm capitalize text-slate-500">
-                      {key.replace(/([A-Z])/g, " $1")}
-                    </span>
-                    <span className="break-words text-sm font-medium text-slate-800 sm:max-w-[60%] sm:text-right">
-                      {String(value ?? "—")}
-                    </span>
-                  </div>
-                ))}
-            </div>
-
-            {selectedItem.recordType === "student" && (
-              <div className="mt-4 rounded-xl bg-slate-50 p-4">
-                <p className="text-xs font-semibold uppercase text-slate-500">
-                  Email
-                </p>
-                <p className="mt-1 break-words text-sm text-slate-800">
-                  {selectedItem.email || "Not provided"}
+            <div className="space-y-5 p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <StatusBadge
+                  status={
+                    selectedItem.recordType === "activity"
+                      ? getActivityStatus(selectedItem)
+                      : getCertificateStatus(selectedItem)
+                  }
+                />
+                <p className="text-sm text-slate-500">
+                  Student:{" "}
+                  <span className="font-semibold text-slate-800">
+                    {getStudentName(selectedItem)}
+                  </span>
                 </p>
               </div>
-            )}
 
-            {selectedItem.recordType === "certificate" &&
-              selectedItem.verificationUrl && (
+              {selectedItem.description && (
+                <div>
+                  <h4 className="mb-1 text-sm font-semibold text-slate-700">
+                    Description
+                  </h4>
+                  <p className="whitespace-pre-wrap text-sm leading-6 text-slate-600">
+                    {selectedItem.description}
+                  </p>
+                </div>
+              )}
+
+              <div className="grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
+                {selectedItem.recordType === "activity" ? (
+                  <>
+                    <div>
+                      <p className="text-xs text-slate-500">Category</p>
+                      <p className="mt-1 text-sm font-medium text-slate-800">
+                        {getActivityCategory(selectedItem)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Date</p>
+                      <p className="mt-1 text-sm font-medium text-slate-800">
+                        {selectedItem.date
+                          ? new Date(selectedItem.date).toLocaleDateString()
+                          : "—"}
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <p className="text-xs text-slate-500">Issuer</p>
+                      <p className="mt-1 text-sm font-medium text-slate-800">
+                        {selectedItem.issuer ||
+                          selectedItem.issuedBy ||
+                          "—"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500">Issue date</p>
+                      <p className="mt-1 text-sm font-medium text-slate-800">
+                        {selectedItem.issueDate
+                          ? new Date(
+                              selectedItem.issueDate
+                            ).toLocaleDateString()
+                          : "—"}
+                      </p>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {(selectedItem.certificateUrl ||
+                selectedItem.fileUrl ||
+                selectedItem.documentUrl) && (
                 <a
-                  href={selectedItem.verificationUrl}
+                  href={
+                    selectedItem.certificateUrl ||
+                    selectedItem.fileUrl ||
+                    selectedItem.documentUrl
+                  }
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-4 inline-block break-all text-sm font-semibold text-indigo-600 hover:underline"
+                  className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 px-4 py-2.5 text-sm font-semibold text-indigo-700 hover:bg-indigo-50"
                 >
-                  Open certificate
+                  <FileCheck size={17} />
+                  Open uploaded document
                 </a>
               )}
 
-            {selectedItem.recordType === "activity" &&
-              selectedItem.reviewStatus === "Pending" && (
-                <div className="mt-6 flex flex-wrap justify-end gap-3">
-                  <button
-                    disabled={Boolean(actionLoading)}
-                    onClick={() =>
-                      updateActivityReview(selectedItem.id, "Rejected")
-                    }
-                    className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-                  >
-                    Reject
-                  </button>
-                  <button
-                    disabled={Boolean(actionLoading)}
-                    onClick={() =>
-                      updateActivityReview(selectedItem.id, "Approved")
-                    }
-                    className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    Approve activity
-                  </button>
-                </div>
-              )}
+              {selectedItem.recordType === "activity" &&
+                getActivityStatus(selectedItem) === "Pending" && (
+                  <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-5">
+                    <button
+                      type="button"
+                      disabled={actionLoading === `activity-${getId(selectedItem)}`}
+                      onClick={() =>
+                        updateActivityReview(getId(selectedItem), "Rejected")
+                      }
+                      className="inline-flex items-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      <XCircle size={17} />
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionLoading === `activity-${getId(selectedItem)}`}
+                      onClick={() =>
+                        updateActivityReview(getId(selectedItem), "Approved")
+                      }
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      <Check size={17} />
+                      Approve
+                    </button>
+                  </div>
+                )}
 
-            {selectedItem.recordType === "certificate" &&
-              selectedItem.status === "Pending" && (
-                <div className="mt-6 flex flex-wrap justify-end gap-3">
-                  <button
-                    disabled={Boolean(actionLoading)}
-                    onClick={() =>
-                      updateCertificateStatus(selectedItem.id, "Rejected")
-                    }
-                    className="rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
-                  >
-                    Reject
-                  </button>
-                  <button
-                    disabled={Boolean(actionLoading)}
-                    onClick={() =>
-                      updateCertificateStatus(selectedItem.id, "Verified")
-                    }
-                    className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                  >
-                    Verify certificate
-                  </button>
-                </div>
-              )}
-
-            <div className="mt-6 flex justify-end">
-              <button
-                onClick={() => setSelectedItem(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Close
-              </button>
+              {selectedItem.recordType === "certificate" &&
+                getCertificateStatus(selectedItem) === "Pending" && (
+                  <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-5">
+                    <button
+                      type="button"
+                      disabled={
+                        actionLoading === `certificate-${getId(selectedItem)}`
+                      }
+                      onClick={() =>
+                        updateCertificateStatus(getId(selectedItem), "Rejected")
+                      }
+                      className="inline-flex items-center gap-2 rounded-xl border border-red-200 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      <XCircle size={17} />
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      disabled={
+                        actionLoading === `certificate-${getId(selectedItem)}`
+                      }
+                      onClick={() =>
+                        updateCertificateStatus(getId(selectedItem), "Verified")
+                      }
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      <Check size={17} />
+                      Verify
+                    </button>
+                  </div>
+                )}
             </div>
           </div>
         </div>
       )}
 
+      {/* Edit Student Modal */}
       {editingStudent && (
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              closeStudentEditor();
-            }
-          }}
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={closeStudentEditor}
         >
-          <form
-            onSubmit={saveStudentProfile}
+          <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-student-title"
-            className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-2xl"
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-xl"
+            onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex items-start justify-between border-b border-slate-100 p-6">
-              <div className="flex items-center gap-3">
-                <div className="rounded-xl bg-indigo-50 p-3 text-indigo-600">
-                  <UserRound size={22} />
-                </div>
-                <div>
-                  <h2
-                    id="edit-student-title"
-                    className="text-xl font-bold text-slate-900"
-                  >
-                    Edit Student Profile
-                  </h2>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Update information for {editingStudent.name}.
-                  </p>
-                </div>
+            <div className="flex items-center justify-between border-b border-slate-100 p-5 sm:p-6">
+              <div>
+                <h3
+                  id="edit-student-title"
+                  className="text-xl font-bold text-slate-900"
+                >
+                  Edit Student Profile
+                </h3>
+                <p className="mt-1 text-sm text-slate-500">
+                  Update student information.
+                </p>
               </div>
               <button
                 type="button"
                 onClick={closeStudentEditor}
-                disabled={actionLoading === "student-save"}
-                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 disabled:opacity-50"
+                className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
                 aria-label="Close edit form"
               >
                 <X size={20} />
               </button>
             </div>
 
-            <div className="max-h-[65vh] overflow-y-auto p-6">
-              <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <span className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Email (read-only)
-                  </span>
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-500">
-                    {editingStudent.email || "Not provided"}
-                  </div>
-                </div>
-
-                <div>
-                  <span className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Student ID (read-only)
-                  </span>
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-500">
-                    {editingStudent.rollNo || "Not provided"}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <form onSubmit={saveStudentProfile} className="space-y-5 p-5 sm:p-6">
+              <div className="grid gap-4 sm:grid-cols-2">
                 <StudentFormField
                   label="Full name"
                   name="name"
@@ -1718,7 +1416,6 @@ export default function AdminDashboard() {
                   name="department"
                   value={studentForm.department}
                   onChange={handleStudentFormChange}
-                  required
                 />
                 <StudentFormField
                   label="Course"
@@ -1726,29 +1423,14 @@ export default function AdminDashboard() {
                   value={studentForm.course}
                   onChange={handleStudentFormChange}
                 />
-
-                <label className="block">
-                  <span className="mb-1.5 block text-sm font-medium text-slate-700">
-                    Semester
-                  </span>
-                  <select
-                    name="semester"
-                    value={studentForm.semester}
-                    onChange={handleStudentFormChange}
-                    required
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
-                  >
-                    <option value="">Select semester</option>
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map((semester) => (
-                      <option key={semester} value={semester}>
-                        Semester {semester}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
                 <StudentFormField
-                  label="College / University"
+                  label="Semester"
+                  name="semester"
+                  value={studentForm.semester}
+                  onChange={handleStudentFormChange}
+                />
+                <StudentFormField
+                  label="College"
                   name="college"
                   value={studentForm.college}
                   onChange={handleStudentFormChange}
@@ -1758,65 +1440,42 @@ export default function AdminDashboard() {
                   name="enrollmentYear"
                   value={studentForm.enrollmentYear}
                   onChange={handleStudentFormChange}
-                  type="number"
-                  placeholder="e.g. 2023"
                 />
-                <div className="sm:col-span-2">
-                  <label className="block">
-                    <span className="mb-1.5 block text-sm font-medium text-slate-700">
-                      Address
-                    </span>
-                    <textarea
-                      name="address"
-                      value={studentForm.address}
-                      onChange={handleStudentFormChange}
-                      rows={3}
-                      className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
-                    />
-                  </label>
-                </div>
+                <StudentFormField
+                  label="Address"
+                  name="address"
+                  value={studentForm.address}
+                  onChange={handleStudentFormChange}
+                />
               </div>
 
               {studentFormError && (
-                <div
-                  role="alert"
-                  className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
-                >
+                <p className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
                   {studentFormError}
-                </div>
+                </p>
               )}
-            </div>
 
-            <div className="flex flex-col-reverse gap-3 border-t border-slate-100 bg-slate-50 px-6 py-4 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={closeStudentEditor}
-                disabled={actionLoading === "student-save"}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={actionLoading === "student-save"}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-60"
-              >
-                {actionLoading === "student-save" ? (
-                  <>
-                    <RefreshCw size={16} className="animate-spin" />
-                    Saving...
-                  </>
-                ) : (
-                  <>
-                    <Save size={16} />
-                    Save changes
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
+              <div className="flex justify-end gap-3 border-t border-slate-100 pt-5">
+                <button
+                  type="button"
+                  onClick={closeStudentEditor}
+                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={actionLoading === "student-save"}
+                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <Save size={17} />
+                  {actionLoading === "student-save" ? "Saving..." : "Save changes"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
-    </div>
-  );
+    // </div>
+  // );
 }
